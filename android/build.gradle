@@ -15,7 +15,9 @@ allprojects {
         google()
         mavenCentral()
     }
+
     // This is needed to ensure that the namespace is set correctly for all subprojects.
+    // See: https://developer.android.com/studio/build/gradle-plugin-3-0-0-migration#namespace
     subprojects {
         afterEvaluate { project ->
             if (project.hasProperty('android')) {
