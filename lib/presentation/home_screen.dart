@@ -32,6 +32,19 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _flutterWearOsConnectivity.configureWearableAPI();
     unawaited(_refreshDevices());
+    _flutterWearOsConnectivity.messageReceived().listen((message) {
+      print('Message received: ${message.path} with data: ${message.data}');
+      if (message.path == '/counter2') {
+        String dataString = String.fromCharCodes(message.data);
+        print('Data string: $dataString');
+        final int? counterValue = int.tryParse(dataString);
+        if (counterValue != null) {
+          setState(() {
+            _counter = counterValue;
+          });
+        }
+      }
+    });
   }
 
   Future<void> _refreshDevices() async {
@@ -39,17 +52,6 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _connectedDevices = devices;
     });
-  }
-
-  Future<int> sendIntMessage(int value) async {
-    print('Sending message to connected device');
-    final responseCode = await _flutterWearOsConnectivity.sendMessage(
-      Uint8List.fromList(value.toString().codeUnits),
-      deviceId: _connectedDevices.first.id,
-      path: '/counter',
-      priority: MessagePriority.high,
-    );
-    return responseCode;
   }
 
   Future<void> syncCounter(int value) async {
