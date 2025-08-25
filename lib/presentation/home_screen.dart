@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_smart_watch/flutter_smart_watch.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -43,6 +43,7 @@ class _HomeScreenState extends State<HomeScreen> {
             _counter = counterValue;
           });
         }
+        unawaited(syncQRData());
       }
     });
   }
@@ -64,6 +65,22 @@ class _HomeScreenState extends State<HomeScreen> {
     print('Data item synced: ${dataItem?.mapData}');
   }
 
+  Future<void> syncQRData() async {
+    print('Syncing QR data to connected device');
+    final ByteData bytes = await rootBundle.load('assets/qr/qr${_counter % 3 + 1}.jpg');
+    final Uint8List list = bytes.buffer.asUint8List();
+    DataItem? dataItem = await _flutterWearOsConnectivity.syncData(
+      path: '/qr',
+      data: {
+        'message': 'QR Image',
+        'imagePath': 'assets/qr/qr${_counter % 3 + 1}.jpg',
+        'qr': list,
+      },
+      isUrgent: true,
+    );
+    print('Data item synced: ${dataItem?.mapData}');
+  }
+
   void _incrementCounter() {
     setState(() {
       // This call to setState tells the Flutter framework that something has
@@ -74,6 +91,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _counter++;
     });
     unawaited(syncCounter(_counter));
+    unawaited(syncQRData());
   }
 
   @override
@@ -127,6 +145,7 @@ class _HomeScreenState extends State<HomeScreen> {
               '$_counter',
               style: Theme.of(context).textTheme.headlineMedium,
             ),
+            Image.asset('assets/qr/qr${_counter % 3 + 1}.jpg'),
           ],
         ),
       ),
