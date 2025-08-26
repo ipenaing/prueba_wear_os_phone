@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -26,6 +27,8 @@ class _HomeScreenState extends State<HomeScreen> {
   int _counter = 0;
   final FlutterWearOsConnectivity _flutterWearOsConnectivity = FlutterSmartWatch().wearOS;
   List<WearOsDevice> _connectedDevices = [];
+  bool _isPinAvailable = false;
+  String _pin = '1234';
 
   @override
   void initState() {
@@ -44,6 +47,89 @@ class _HomeScreenState extends State<HomeScreen> {
           });
         }
         unawaited(syncQRData());
+      }
+    });
+
+
+    _flutterWearOsConnectivity.messageReceived(
+      pathURI: Uri(
+        scheme: 'wear',
+        host: '*',
+        path: '/startSyncQR',
+      ),
+    ).listen((message) {
+      print('Start sync message received: ${message.path} with data: ${message.data}');
+      // Handle the message to start syncing data
+      unawaited(startPeriodicSync());
+    });
+    _flutterWearOsConnectivity.messageReceived(
+      pathURI: Uri(
+        scheme: 'wear',
+        host: '*',
+        path: '/startAskQR',
+      ),
+    ).listen((message) {
+      print('Start ask QR message received: ${message.path} with data: ${message.data}');
+      // Handle the message to start asking for QR code
+      if (_isPinAvailable) {
+        _flutterWearOsConnectivity.messageReceived(
+          pathURI: Uri(
+            scheme: 'wear',
+            host: '*',
+            path: '/pin',
+          ),
+        ).listen((pinMessage) {
+          print('PIN message received: ${pinMessage.path} with data: ${pinMessage.data}');
+          String pin = String.fromCharCodes(pinMessage.data);
+          print('Received PIN: $pin');
+          // Here you can handle the received PIN as needed
+          unawaited(sendPinIsCorrect(pin));
+        });
+      }
+      unawaited(sendPinAvailability(_isPinAvailable));
+    });
+  }
+
+  Future<void> sendPinAvailability(bool available) async {
+    print('Sending PIN availability: $available');
+    await _flutterWearOsConnectivity.sendMessage(
+      Uint8List.fromList([available ? 1 : 0]),
+      deviceId: _connectedDevices.first.id,
+      path: '/pinAvailable',
+      priority: MessagePriority.high
+    );
+  }
+
+  Future<void> createRandomPin() async {
+    setState(() {
+      _pin = Random().nextInt(10000).toString().padLeft(4, '0');
+    });
+  }
+
+  Future<void> sendPinIsCorrect(String pin) async {
+    bool isCorrect = pin == _pin;
+    print('Sending PIN is correct: $isCorrect for PIN: $pin');
+    await _flutterWearOsConnectivity.sendMessage(
+      Uint8List.fromList([isCorrect ? 1 : 0]),
+      deviceId: _connectedDevices.first.id,
+      path: '/pinIsCorrect',
+      priority: MessagePriority.high,
+    );
+  }
+
+  Future<void> startPeriodicSync() async {
+    print('Starting periodic sync');
+    Timer.periodic(const Duration(seconds: 2), (timer) async {
+      if (!mounted || _counter >= 10) {
+        timer.cancel();
+        setState(() {
+          _counter = 0;
+        });
+      } else {
+        setState(() {
+          _counter++;
+        });
+        await syncQRData();
       }
     });
   }
@@ -74,6 +160,7 @@ class _HomeScreenState extends State<HomeScreen> {
       data: {
         'message': 'QR Image',
         'imagePath': 'assets/qr/qr${_counter % 3 + 1}.jpg',
+        'counter': _counter,
         'qr': list,
       },
       isUrgent: true,
@@ -138,6 +225,31 @@ class _HomeScreenState extends State<HomeScreen> {
               '${_connectedDevices.length}',
               style: Theme.of(context).textTheme.headlineMedium,
             ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Text('Is PIN available: '),
+                Switch(
+                  value: _isPinAvailable,
+                  onChanged: (value) {
+                    setState(() {
+                      _isPinAvailable = value;
+                    });
+                    value ? unawaited(createRandomPin()) : null;
+                  },
+                ),
+              ],
+            ),
+            _isPinAvailable ? Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Text('PIN: '),
+                Text(
+                  _pin,
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+              ],
+            ) : Container(),
             const Text(
               'You have pushed the button this many times:',
             ),
@@ -149,11 +261,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
-      ), // This trailing comma makes auto-formatting nicer for build methods.
     );
   }
 }
