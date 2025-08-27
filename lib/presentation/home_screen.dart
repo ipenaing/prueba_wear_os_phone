@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_smart_watch/flutter_smart_watch.dart';
+import 'package:prueba_wear_os_phone/infrastructure/update_qr_task.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.title});
@@ -33,7 +36,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _flutterWearOsConnectivity.configureWearableAPI();
+/*     _flutterWearOsConnectivity.configureWearableAPI();
     unawaited(_refreshDevices());
     _flutterWearOsConnectivity.messageReceived().listen((message) {
       print('Message received: ${message.path} with data: ${message.data}');
@@ -46,12 +49,13 @@ class _HomeScreenState extends State<HomeScreen> {
             _counter = counterValue;
           });
         }
+        unawaited(syncCounter(_counter+1));
         unawaited(syncQRData());
       }
-    });
+    }); */
 
 
-    _flutterWearOsConnectivity.messageReceived(
+/*     _flutterWearOsConnectivity.messageReceived(
       pathURI: Uri(
         scheme: 'wear',
         host: '*',
@@ -87,7 +91,7 @@ class _HomeScreenState extends State<HomeScreen> {
         });
       }
       unawaited(sendPinAvailability(_isPinAvailable));
-    });
+    }); */
   }
 
   Future<void> sendPinAvailability(bool available) async {
@@ -160,7 +164,7 @@ class _HomeScreenState extends State<HomeScreen> {
       data: {
         'message': 'QR Image',
         'imagePath': 'assets/qr/qr${_counter % 3 + 1}.jpg',
-        'counter': _counter,
+        'counter': ++_counter,
         'qr': list,
       },
       isUrgent: true,
@@ -179,6 +183,69 @@ class _HomeScreenState extends State<HomeScreen> {
     });
     unawaited(syncCounter(_counter));
     unawaited(syncQRData());
+  }
+
+  Future<void> _requestPermissions() async {
+  // Android 13+, you need to allow notification permission to display foreground service notification.
+  //
+  // iOS: If you need notification, ask for permission.
+  final NotificationPermission notificationPermission =
+      await FlutterForegroundTask.checkNotificationPermission();
+  if (notificationPermission != NotificationPermission.granted) {
+    await FlutterForegroundTask.requestNotificationPermission();
+  }
+
+  if (Platform.isAndroid) {
+    // Android 12+, there are restrictions on starting a foreground service.
+    //
+    // To restart the service on device reboot or unexpected problem, you need to allow below permission.
+    if (!await FlutterForegroundTask.isIgnoringBatteryOptimizations) {
+      // This function requires `android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` permission.
+      await FlutterForegroundTask.requestIgnoreBatteryOptimization();
+    }
+
+    // Use this utility only if you provide services that require long-term survival,
+    // such as exact alarm service, healthcare service, or Bluetooth communication.
+    //
+    // This utility requires the "android.permission.SCHEDULE_EXACT_ALARM" permission.
+    // Using this permission may make app distribution difficult due to Google policy.
+/*     if (!await FlutterForegroundTask.canScheduleExactAlarms) {
+      // When you call this function, will be gone to the settings page. 
+      // So you need to explain to the user why set it.
+      await FlutterForegroundTask.openAlarmsAndRemindersSettings();
+    } */
+  }
+}
+
+  Future<void> startIsolate() async {
+    print('Starting foreground service');
+    FlutterForegroundTask.saveData(key: 'IdDevice', value: _connectedDevices.isNotEmpty ? _connectedDevices.first.id : '');
+    FlutterForegroundTask.init(
+      androidNotificationOptions: AndroidNotificationOptions(
+        channelId: 'my_foreground_channel_id',
+        channelName: 'Foreground Notification',
+        channelDescription: 'This notification appears when the foreground service is running.',
+        channelImportance: NotificationChannelImportance.HIGH,
+        priority: NotificationPriority.HIGH,
+      ),
+      iosNotificationOptions: const IOSNotificationOptions(),
+      foregroundTaskOptions: ForegroundTaskOptions(
+        eventAction: ForegroundTaskEventAction.once(),
+        autoRunOnBoot: false,
+        allowWakeLock: true,
+        allowWifiLock: true,
+      ),
+    );
+    print('Foreground service initialized');
+    if ((await FlutterForegroundTask.isRunningService)) {
+      print('Foreground service is already running');
+      await FlutterForegroundTask.stopService();
+    }
+    await FlutterForegroundTask.startService(
+      notificationTitle: 'Foreground Service is running',
+      notificationText: 'Tap to return to the app',
+      callback: startForegroundService,
+    );
   }
 
   @override
@@ -218,6 +285,13 @@ class _HomeScreenState extends State<HomeScreen> {
           // wireframe for each widget.
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
+            FilledButton(
+              onPressed: () async {
+                await _requestPermissions();
+                await startIsolate();
+              },
+              child: const Text('Start Isolate'),
+            ),
             const Text(
               'Number of connected Wear OS devices:',
             ),
@@ -263,4 +337,12 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+}
+
+@pragma('vm:entry-point')
+void startForegroundService() {
+  final FlutterWearOsConnectivity _flutterWearOsConnectivity = FlutterSmartWatch().wearOS;
+  WidgetsFlutterBinding.ensureInitialized();
+  print('Starting foreground service task handler');
+  FlutterForegroundTask.setTaskHandler(UpdateQrTask());
 }
