@@ -11,15 +11,49 @@ class UpdateQrTask extends TaskHandler {
   bool _isPinAvailable = false;
   String _pin = '';
   int _counter = 0;
-  List<WearOsDevice> _connectedDevices = [];
+  String _idDevice = '';
 
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter taskStarter) async {
     // This method is called when the foreground service is started.
     // You can initialize resources here.
     print('Foreground service started at $timestamp');
+    await initVariables();
     await _flutterWearOsConnectivity.configureWearableAPI();
     await _listenForWearOsMessages();
+  }
+
+  Future<void> initVariables() async {
+    final idDevice = await FlutterForegroundTask.getData<String>(key: 'idDevice');
+    _idDevice = idDevice ?? '';
+    print('Device ID from main isolate: $_idDevice, device saved in foreground isolate: $idDevice');
+    final isPinAvailable = await FlutterForegroundTask.getData<bool>(key: 'isPinAvailable');
+    _isPinAvailable = isPinAvailable ?? false;
+    print('Is PIN available from main isolate: $_isPinAvailable, value saved in foreground isolate: $isPinAvailable');
+    final pin = await FlutterForegroundTask.getData<String>(key: 'pin');
+    _pin = pin ?? '';
+    print('PIN from main isolate: $_pin, value saved in foreground isolate: $pin');
+  }
+
+  @override
+  void onReceiveData(Object data) async {
+    // This method is called when data is received from the main isolate.
+    // You can handle the received data here.
+    print('Isolate: Data received from main isolate: $data');
+    if (data is Map<String, dynamic>) {
+      if (data.containsKey('idDevice')) {
+        _idDevice = data['idDevice'] ?? '';
+        print('Updated device ID: $_idDevice');
+      }
+      if (data.containsKey('isPinAvailable')) {
+        _isPinAvailable = data['isPinAvailable'] ?? false;
+        print('Updated is PIN available: $_isPinAvailable');
+      }
+      if (data.containsKey('pin')) {
+        _pin = data['pin'] ?? '';
+        print('Updated PIN: $_pin');
+      }
+    }
   }
 
 /*   @override
@@ -34,13 +68,13 @@ class UpdateQrTask extends TaskHandler {
     // This method is called when the foreground service is stopped.
     // You can clean up resources here.
     print('Foreground service destroyed at $timestamp, isTimeout: $isTimeout');
-    await _flutterWearOsConnectivity.removeMessageListener(
+/*     await _flutterWearOsConnectivity.removeMessageListener(
       pathURI: Uri(
         scheme: 'wear',
-        host: '*',
+        host: _idDevice,
         path: '/counter2',
       ),
-    );
+    ); */
   }
 
   @override
@@ -72,7 +106,7 @@ class UpdateQrTask extends TaskHandler {
     //await _listenForWearOsMessages();
   }
 
-  Future<void> _listenForWearOsMessages() async {
+/*   Future<void> _listenForWearOsMessages() async {
     print('_listenForWearOsMessages');
 /*     final devices = await _flutterWearOsConnectivity.getConnectedDevices();
     _connectedDevices = devices;
@@ -81,11 +115,12 @@ class UpdateQrTask extends TaskHandler {
     _flutterWearOsConnectivity.messageReceived(
       pathURI: Uri(
         scheme: 'wear',
-        host: '*',
+        host: _idDevice,
         path: '/counter2',
       ),
     ).listen((message) {
       print('Isolate: Counter message received: ${message.path} with data: ${message.data}');
+      print('Isolate: Current message received from device ${message.sourceNodeId}, expected $_idDevice');
       FlutterForegroundTask.updateService(
         notificationTitle: 'Foreground Service is running',
         notificationText: 'Counter: $_counter',
@@ -99,7 +134,7 @@ class UpdateQrTask extends TaskHandler {
       unawaited(syncQRData());
       unawaited(syncCounter(_counter+1));
     });
-  }
+  } */
 
   Future<void> syncQRData() async {
     print('Syncing QR data to connected device');
@@ -118,7 +153,7 @@ class UpdateQrTask extends TaskHandler {
     print('Data item synced: ${dataItem?.mapData}');
   }
 
-  Future<void> syncCounter(int value) async {
+/*   Future<void> syncCounter(int value) async {
     print('Syncing counter to connected device');
     DataItem? dataItem = await _flutterWearOsConnectivity.syncData(
       path: '/counter',
@@ -126,13 +161,13 @@ class UpdateQrTask extends TaskHandler {
       isUrgent: true,
     );
     print('Data item synced: ${dataItem?.mapData}');
-  }
+  } */
 
-/*   Future<void> _listenForWearOsMessages() async {
+  Future<void> _listenForWearOsMessages() async {
     _flutterWearOsConnectivity.messageReceived(
       pathURI: Uri(
         scheme: 'wear',
-        host: '*',
+        host: _idDevice,
         path: '/startSyncQR',
       ),
     ).listen((message) {
@@ -143,7 +178,7 @@ class UpdateQrTask extends TaskHandler {
     _flutterWearOsConnectivity.messageReceived(
       pathURI: Uri(
         scheme: 'wear',
-        host: '*',
+        host: _idDevice,
         path: '/startAskQR',
       ),
     ).listen((message) {
@@ -153,7 +188,7 @@ class UpdateQrTask extends TaskHandler {
         _flutterWearOsConnectivity.messageReceived(
           pathURI: Uri(
             scheme: 'wear',
-            host: '*',
+            host: _idDevice,
             path: '/pin',
           ),
         ).listen((pinMessage) {
@@ -172,24 +207,24 @@ class UpdateQrTask extends TaskHandler {
     print('Sending PIN availability: $available');
     await _flutterWearOsConnectivity.sendMessage(
       Uint8List.fromList([available ? 1 : 0]),
-      deviceId: _connectedDevices.first.id,
+      deviceId: _idDevice,
       path: '/pinAvailable',
       priority: MessagePriority.high
     );
   }
 
-  Future<void> createRandomPin() async {
+/*   Future<void> createRandomPin() async {
     setState(() {
       _pin = Random().nextInt(10000).toString().padLeft(4, '0');
     });
-  }
+  } */
 
   Future<void> sendPinIsCorrect(String pin) async {
     bool isCorrect = pin == _pin;
     print('Sending PIN is correct: $isCorrect for PIN: $pin');
     await _flutterWearOsConnectivity.sendMessage(
       Uint8List.fromList([isCorrect ? 1 : 0]),
-      deviceId: _connectedDevices.first.id,
+      deviceId: _idDevice,
       path: '/pinIsCorrect',
       priority: MessagePriority.high,
     );
@@ -197,20 +232,16 @@ class UpdateQrTask extends TaskHandler {
 
   Future<void> startPeriodicSync() async {
     print('Starting periodic sync');
-    Timer.periodic(const Duration(seconds: 2), (timer) async {
-      if (!mounted || _counter >= 10) {
+    Timer.periodic(const Duration(seconds: 10), (timer) async {
+      if (_counter >= 8) {
         timer.cancel();
-        setState(() {
-          _counter = 0;
-        });
+        _counter = 0;
       } else {
-        setState(() {
-          _counter++;
-        });
-        await syncQRData();
+        _counter++;
       }
+      await syncQRData();
     });
-  } */
+  }
 }
 
 // Full Class FlutterWearOsConnectivityPlugin.kt with all the changes applied

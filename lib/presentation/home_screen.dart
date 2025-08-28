@@ -36,9 +36,9 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-/*     _flutterWearOsConnectivity.configureWearableAPI();
+    _flutterWearOsConnectivity.configureWearableAPI();
     unawaited(_refreshDevices());
-    _flutterWearOsConnectivity.messageReceived().listen((message) {
+/*     _flutterWearOsConnectivity.messageReceived().listen((message) {
       print('Message received: ${message.path} with data: ${message.data}');
       if (message.path == '/counter2') {
         String dataString = String.fromCharCodes(message.data);
@@ -219,7 +219,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> startIsolate() async {
     print('Starting foreground service');
-    FlutterForegroundTask.saveData(key: 'IdDevice', value: _connectedDevices.isNotEmpty ? _connectedDevices.first.id : '');
+    final saved = await FlutterForegroundTask.saveData(key: 'idDevice', value: _connectedDevices.isNotEmpty ? _connectedDevices.first.id : '');
+    print('Saved device ID: ${_connectedDevices.isNotEmpty ? _connectedDevices.first.id : ''}, connected devices: ${_connectedDevices.length}, save result: $saved');
+    final isPinAvailableSaved = await FlutterForegroundTask.saveData(key: 'isPinAvailable', value: _isPinAvailable);
+    print('Saved isPinAvailable: $_isPinAvailable, save result: $isPinAvailableSaved');
+    final pinSaved = await FlutterForegroundTask.saveData(key: 'pin', value: _pin);
+    print('Saved PIN: $_pin, save result: $pinSaved');
     FlutterForegroundTask.init(
       androidNotificationOptions: AndroidNotificationOptions(
         channelId: 'my_foreground_channel_id',
@@ -305,11 +310,20 @@ class _HomeScreenState extends State<HomeScreen> {
                 const Text('Is PIN available: '),
                 Switch(
                   value: _isPinAvailable,
-                  onChanged: (value) {
+                  onChanged: (value) async {
                     setState(() {
                       _isPinAvailable = value;
                     });
-                    value ? unawaited(createRandomPin()) : null;
+                    value ? await createRandomPin() : null;
+                    if (await FlutterForegroundTask.isRunningService) {
+                      // If the service is running, we can send the updated PIN to the isolate
+                      FlutterForegroundTask.sendDataToTask(
+                        {
+                          'isPinAvailable': _isPinAvailable,
+                          'pin': _pin,
+                        }
+                      );
+                    }
                   },
                 ),
               ],
